@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="hu">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <title>Sheet1 Kalkulátor</title>
+    <style>
+        :root { --main: #1a252f; --accent: #f39c12; --bg: #f0f2f5; --card: #ffffff; }
+        body { font-family: -apple-system, system-ui, BlinkMacSystemFont, "Segoe UI", Roboto; margin: 0; background: var(--bg); color: #333; -webkit-tap-highlight-color: transparent; padding-bottom: 110px; }
+        
+        /* App Fejléc */
+        .app-bar { background: var(--main); color: white; padding: 35px 15px 15px; text-align: center; position: sticky; top: 0; z-index: 100; box-shadow: 0 2px 10px rgba(0,0,0,0.1); }
+        .app-bar h1 { margin: 0; font-size: 18px; text-transform: uppercase; letter-spacing: 1px; }
+
+        /* Vezérlők */
+        .sticky-controls { position: sticky; top: 70px; background: var(--bg); padding: 10px 15px; z-index: 90; }
+        .search-input { width: 100%; padding: 12px; border: 1px solid #ddd; border-radius: 10px; font-size: 16px; box-sizing: border-box; outline: none; margin-bottom: 10px; box-shadow: 0 2px 4px rgba(0,0,0,0.05); }
+        
+        .tab-bar { display: flex; gap: 8px; background: #e0e0e0; padding: 4px; border-radius: 12px; }
+        .tab-btn { flex: 1; padding: 10px; border: none; border-radius: 10px; background: transparent; font-weight: bold; color: #666; cursor: pointer; transition: 0.2s; font-size: 13px; }
+        .tab-btn.active { background: white; color: var(--main); box-shadow: 0 2px 6px rgba(0,0,0,0.1); }
+
+        /* Lista */
+        .list-container { padding: 5px 15px; }
+        .card { background: var(--card); margin-bottom: 10px; padding: 15px; border-radius: 15px; display: flex; justify-content: space-between; align-items: center; box-shadow: 0 1px 3px rgba(0,0,0,0.05); }
+        .info { flex: 1; }
+        .name { font-weight: 600; font-size: 15px; color: var(--main); margin-bottom: 4px; display: block; }
+        .price-tag { color: var(--accent); font-weight: 700; font-size: 14px; }
+        
+        /* Bemenet */
+        input[type="number"] { width: 65px; height: 45px; border: 2px solid #eee; border-radius: 10px; text-align: center; font-size: 18px; font-weight: bold; background: #fafafa; }
+        input[type="number"]:focus { border-color: var(--accent); background: white; outline: none; }
+
+        /* Lebegő Összesítő Footbar */
+        .total-bar { position: fixed; bottom: 15px; left: 15px; right: 15px; background: var(--main); color: white; padding: 15px 20px; border-radius: 20px; display: flex; justify-content: space-between; align-items: center; box-shadow: 0 10px 25px rgba(0,0,0,0.3); z-index: 1000; }
+        .total-label { font-size: 12px; opacity: 0.7; text-transform: uppercase; }
+        .total-price { font-size: 24px; font-weight: 800; color: var(--accent); }
+        .reset-btn { background: rgba(255,255,255,0.1); border: none; color: white; padding: 8px 12px; border-radius: 8px; font-size: 11px; }
+    </style>
+</head>
+<body>
+
+<div class="app-bar">
+    <h1>Munkadíj Kalkulátor</h1>
+</div>
+
+<div class="sticky-controls">
+    <input type="text" id="search" class="search-input" placeholder="Tétel keresése..." onkeyup="render()">
+    <div class="tab-bar">
+        <button class="tab-btn active" id="btn-beton" onclick="setTab('beton')">BETON</button>
+        <button class="tab-btn" id="btn-tegla" onclick="setTab('tegla')">TÉGLA</button>
+        <button class="tab-btn" id="btn-gipsz" onclick="setTab('gipsz')">GIPSZ</button>
+    </div>
+</div>
+
+<div id="list" class="list-container"></div>
+
+<div class="total-bar">
+    <div>
+        <div class="total-label">Végösszeg</div>
+        <div class="total-price"><span id="total">0</span> €</div>
+    </div>
+    <button class="reset-btn" onclick="reset()">Törlés</button>
+</div>
+
+<script>
+    let currentType = 'beton';
+    const quantities = {};
+
+    const items = [
+        {n:"Monofáz. Konektor", beton:20, tegla:15, gipsz:12},
+        {n:"Háromfáz. Konektor", beton:40, tegla:30, gipsz:20},
+        {n:"Klima", beton:30, tegla:20, gipsz:12},
+        {n:"Sütő- Sporhet", beton:40, tegla:30, gipsz:15},
+        {n:"Mosogatógép", beton:30, tegla:20, gipsz:15},
+        {n:"Mosógép", beton:30, tegla:20, gipsz:15},
+        {n:"Szárítógép", beton:30, tegla:20, gipsz:15},
+        {n:"Bojler", beton:30, tegla:20, gipsz:15},
+        {n:"Mikrosütő", beton:30, tegla:20, gipsz:15},
+        {n:"Frizsider", beton:20, tegla:15, gipsz:10},
+        {n:"Kapcsoló + 1 Lámpa", beton:25, tegla:20, gipsz:15},
+        {n:"Váltó kapcsoló+ 1 Lámpa", beton:20, tegla:15, gipsz:10},
+        {n:"Kereszt kapcsoló", beton:20, tegla:15, gipsz:10},
+        {n:"Lámpa", beton:20, tegla:15, gipsz:12},
+        {n:"Ventilátor", beton:25, tegla:20, gipsz:15},
+        {n:"1 UTP/Ftp +Cső", beton:30, tegla:20, gipsz:10},
+        {n:"2 UTP/Ftp +Cső", beton:40, tegla:30, gipsz:20},
+        {n:"1 Koax + cső", beton:30, tegla:20, gipsz:10},
+        {n:"2 Koax + cső", beton:40, tegla:30, gipsz:20},
+        {n:"Külső falra lámpa", beton:35, tegla:25, gipsz:15},
+        {n:"Direkt bekötés (led...)", beton:20, tegla:15, gipsz:8}
+    ];
+
+    function setTab(type) {
+        currentType = type;
+        document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+        document.getElementById('btn-' + type).classList.add('active');
+        render();
+        calc();
+    }
+
+    function render() {
+        const query = document.getElementById('search').value.toLowerCase();
+        const container = document.getElementById('list');
+        container.innerHTML = '';
+
+        items.filter(i => i.n.toLowerCase().includes(query)).forEach(item => {
+            const price = item[currentType];
+            const div = document.createElement('div');
+            div.className = 'card';
+            div.innerHTML = `
+                <div class="info">
+                    <span class="name">${item.n}</span>
+                    <span class="price-tag">${price} € / db</span>
+                </div>
+                <input type="number" pattern="[0-9]*" inputmode="numeric"
+                       value="${quantities[item.n] || ''}" 
+                       placeholder="0" 
+                       oninput="updateQty('${item.n}', this.value)">
+            `;
+            container.appendChild(div);
+        });
+    }
+
+    function updateQty(name, val) {
+        quantities[name] = val;
+        calc();
+    }
+
+    function calc() {
+        let total = 0;
+        items.forEach(item => {
+            const q = parseFloat(quantities[item.n]);
+            if (q > 0) total += q * item[currentType];
+        });
+        document.getElementById('total').innerText = total.toLocaleString();
+    }
+
+    function reset() {
+        if(confirm('Minden adatot törölsz?')) {
+            for (let prop in quantities) delete quantities[prop];
+            render();
+            calc();
+        }
+    }
+
+    render();
+</script>
+</body>
+</html>
